@@ -55,11 +55,11 @@ window.onYouTubeIframeAPIReady = () => {
     width: '100%', height: '100%',
     playerVars: { autoplay: 1, controls: 0, rel: 0, modestbranding: 1, playsinline: 1, iv_load_policy: 3, fs: 0, disablekb: 1 },
     events: {
-      onReady: () => { ytReady = true; if (pending) { play(pending.id, pending.start); pending = null; } },
+      onReady: () => { ytReady = true; applyVol(); if (pending) { play(pending.id, pending.start); pending = null; } },
       onStateChange: e => {
         const S = YT.PlayerState;
         if (e.data === S.ENDED) { tell({ type: 'ended', id: curId }); showTitle(true); try { yt.stopVideo(); } catch (x) {} }
-        else if (e.data === S.PLAYING) { showTitle(false); note(''); tell({ type: 'state', state: 'PLAYING', id: curId, t: yt.getCurrentTime() }); }
+        else if (e.data === S.PLAYING) { applyVol(); showTitle(false); note(''); tell({ type: 'state', state: 'PLAYING', id: curId, t: yt.getCurrentTime() }); }
         else if (e.data === S.PAUSED) tell({ type: 'state', state: 'PAUSED', id: curId, t: yt.getCurrentTime() });
       },
       onError: e => { tell({ type: 'error', id: curId, code: e.data }); note('This video can’t play here (' + e.data + ')'); }
@@ -93,6 +93,9 @@ function play(id, start) {
     sky.appendChild(st); setTimeout(() => st.remove(), 2000);
   }, 35000);
 })();
+// Pete TV 4.49: the tablet sets the video volume on the TV (YouTube player volume, capped by a grown-up setting)
+let vol = 80; try { const v = +localStorage.getItem('pt_vol'); if (v > 0) vol = v; } catch (x) {}
+function applyVol() { try { if (ytReady && yt.setVolume) yt.setVolume(vol); } catch (x) {} }
 function night(on) { document.body.classList.toggle('night', !!on); }
 
 const opts = new cast.framework.CastReceiverOptions();
@@ -106,6 +109,7 @@ ctx.addCustomMessageListener(NS, ev => {
   else if (m.type === 'resume' && ytReady) yt.playVideo();
   else if (m.type === 'ahead' && ytReady) yt.seekTo(yt.getCurrentTime() + (m.by || 30), true);
   else if (m.type === 'seek' && ytReady) yt.seekTo(m.t || 0, true);
+  else if (/^vol:\d+$/.test(m.type || '')) { vol = Math.max(0, Math.min(100, +m.type.slice(4))); try { localStorage.setItem('pt_vol', vol); } catch (x) {} applyVol(); }
   else if (m.type === 'night') night(true);
   else if (m.type === 'day') night(false);
   else if (m.type === 'title') { night(false); if (ytReady) yt.stopVideo(); curId = null; showTitle(true); }
